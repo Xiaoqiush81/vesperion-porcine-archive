@@ -1,7 +1,7 @@
 import { initScholia } from './scholia.js?v=20261119-scholia-revision-1';
 import { markdownElement, renderMarkdown } from './markdown.js?v=20261112-architecture-1';
 
-const DATA_URL = './data/chronicles.json?v=20261119-poetry-13';
+const DATA_URL = './data/chronicles.json?v=20261209-poetry-14';
 let scholiaController;
 
 function element(tag, className, text) {
