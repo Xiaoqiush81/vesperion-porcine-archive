@@ -25,6 +25,11 @@ export function splitPiglizaClauses(text) {
     .map(clause => clause.replace(/^[。！？!?\s]+|[。！？!?\s]+$/gu, '').trim()).filter(Boolean);
 }
 
+// Resolve paired corrections before scoring, so rejected topics cannot re-enter the agenda.
+function resolveCorrections(text) {
+  return text.replace(/(^|[，,；;。！？!?…])\s*我?(?:并|才)?不是(?!不是|说)[^，,；;。！？!?…]+?(?:[，,]\s*我?(?:而是|只是|是(?!不是|否))|而是)(?=[^，,；;。！？!?…\s])/gu, '$1');
+}
+
 function validTerm(text, term, index) { return !(term === '困' && text[index + 1] === '难'); }
 
 function findTerms(text, items) {
@@ -67,7 +72,8 @@ function frameScore(frame) {
 
 export function analyzePiglizaText(source, data) {
   const text = normalizePiglizaText(source);
-  const clauses = splitPiglizaClauses(text), openQuestion = data.acts.find(act => act.id === 'open-question');
+  const resolved = resolveCorrections(text);
+  const clauses = splitPiglizaClauses(resolved), openQuestion = data.acts.find(act => act.id === 'open-question');
   const frames = clauses.map((clause, index) => {
     const concepts = findTerms(clause, data.concepts), acts = findTerms(clause, data.acts);
     if (openQuestion && index === clauses.length - 1 && /[？?]\s*$/u.test(text)
@@ -92,7 +98,7 @@ export function analyzePiglizaText(source, data) {
     };
     return { ...frame, score:frameScore(frame) };
   }).sort((a, b) => b.score - a.score);
-  return { text, frames, primary:frames[0] || null };
+  return { text:resolved, corrected:resolved !== text, frames, primary:frames[0] || null };
 }
 
 export function contextualizePiglizaAnalysis(analysis, context, data) {

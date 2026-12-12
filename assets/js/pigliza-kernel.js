@@ -71,18 +71,21 @@ function findDomain(capability, text, locale) {
 }
 
 export function compilePiglizaTurn(source, analysis, savedBoard, capabilities = []) {
+  if (analysis.corrected) source = analysis.text;
   const board = createPiglizaBoard(savedBoard), locale = detectPiglizaLocale(source);
   const pack = PIGLIZA_LOCALES[locale] || PIGLIZA_LOCALES.zh;
   const explicit = pack.operations?.find(operation => operation.patterns.some(pattern => pattern.test(source))) || null;
   const options = extractOptions(source, locale);
-  const pendingOperation = board.pending?.operation;
+  const pendingOperation = analysis.corrected ? null : board.pending?.operation;
   const operationId = explicit?.id || (options.length > 1 ? 'choose' : pendingOperation);
   const capability = capabilities.find(item => item.id === operationId) || null;
   const domain = findDomain(capability, source, locale);
   const operation = explicit || options.length > 1 || (pendingOperation && domain) ? operationId : null;
   const frame = analysis.primary;
   const answerLike = Boolean(frame?.primary) || ANSWER_ACTS.has(frame?.act?.id);
-  const answersPending = !operation && pendingOperation === 'answer' && answerLike && source.length <= 240;
+  // A new explicit feeling supersedes the previous question's implicit subject.
+  const changedConcept = frame?.primary?.kind === 'affect' && frame.primary.id !== board.pending?.concept;
+  const answersPending = !changedConcept && !operation && pendingOperation === 'answer' && answerLike && source.length <= 240;
   const keepsFocus = operationId === 'next-topic';
   return {
     act:answersPending ? 'answer' : operation ? (explicit || options.length > 1 ? 'request' : 'answer')
