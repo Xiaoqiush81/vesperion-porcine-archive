@@ -26,6 +26,7 @@
     "id": "VPA-081-G",
     "number": "081-G",
     "name": "重力系猪猪包",
+    "artwork": "assets/cards/vpa-081-g-v2.webp",
     "latin": "Porcellus kewensis gravitatis",
     "category": "异常形态",
     "rarity": "神话",

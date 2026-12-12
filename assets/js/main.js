@@ -278,7 +278,15 @@ async function enterRoom(room, push = true) {
   else window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+// Retry a failed local portrait once, including lazy-loaded and dialog images.
+function retryPortrait({ target }) {
+  if (!(target instanceof HTMLImageElement)) return;
+  const path = target.getAttribute('src');
+  if (/^assets\/cards\/[\w-]+\.webp$/.test(path)) target.src = path + '?retry=1';
+}
+
 async function main() {
+  document.addEventListener('error', retryPortrait, true);
   applyAssetOverrides();
   initTheme(document.querySelector('#themeToggle'), document.querySelector('#signalTrigger'));
   createSoundscape();
