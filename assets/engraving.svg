@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 320" fill="none" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="foil" x2="1" y2=".35">
+      <stop stop-color="#87fffb"/><stop offset=".46" stop-color="#759afc"/>
+      <stop offset=".72" stop-color="#f6c6ff"/><stop offset="1" stop-color="#ff7bb9"/>
+    </linearGradient>
+    <path id="wave" d="M-20 70C92 300 176 -95 294 130S478 140 530 162"/>
+    <g id="lines">
+      <use xlink:href="#wave"/><use xlink:href="#wave" y="4"/><use xlink:href="#wave" y="8"/><use xlink:href="#wave" y="12"/>
+    </g>
+    <g id="band" stroke="url(#foil)" stroke-width=".65">
+      <use xlink:href="#lines"/><use xlink:href="#lines" y="16"/><use xlink:href="#lines" y="32"/><use xlink:href="#lines" y="48"/>
+    </g>
+  </defs>
+  <use xlink:href="#band" opacity=".38" transform="translate(0 57)"/>
+  <use xlink:href="#band" opacity=".33" transform="translate(0 72) skewY(-6)"/>
+  <g transform="translate(441 39) rotate(16)" stroke="url(#foil)" opacity=".48">
+    <circle r="100" stroke-width="6" stroke-dasharray=".8 3"/>
+    <circle r="92"/><circle r="86" stroke-dasharray="20 3 2 3"/>
+    <circle r="70" stroke-width="18" stroke-dasharray=".45 2"/>
+    <path d="M0 -70 7 -7 70 0 7 7 0 70 -7 7 -70 0 -7 -7Z"/>
+  </g>
+</svg>
