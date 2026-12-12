@@ -81,7 +81,13 @@ export class PiglizaEngine {
       this.board.pending = operationPlan.pending;
       this.lastGroup = turn.domain || turn.operation;
       this.lastStrategy = operationPlan.strategy;
-      this.remember(analysis.primary);
+      const resumed = operationPlan.board?.focus;
+      if (resumed) {
+        const primary = this.data.concepts.find(item => item.id === resumed.concept);
+        const frame = { text:resumed.topic, topic:resumed.topic, primary, score:0 };
+        this.dialogue = advancePiglizaDialogue(this.dialogue, frame);
+        this.remember(frame);
+      } else if (turn.operation !== 'next-topic') this.remember(analysis.primary);
       this.turn += 1;
       return reply;
     }

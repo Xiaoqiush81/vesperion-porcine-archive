@@ -20,9 +20,29 @@ function sentenceParts(text) {
   return text.split(/[。！？!?\n]+/u);
 }
 
+// Keep the earlier part of a contrast available for "另一个呢", outside reply scoring.
+function clauseGroups(text) {
+  return sentenceParts(normalizePiglizaText(text)).flatMap(sentence => {
+    const boundary = /^(?:虽然|尽管)/u.test(sentence)
+      ? /([^不，,；;…])但(?!丁)/gu
+      : /([^不，,；;…])但(?=是|我|你|他|她|现在|今天|还是|其实|很|也)/gu;
+    const parts = sentence
+      .replace(boundary, '$1，但')
+      .replace(/([，,；;…])\s*(但是|不过|可是|然而)[，,]\s*/gu, '$1$2')
+      .split(/[，,；;…]+/u).map(part => part.replace(/^[。！？!?\s]+|[。！？!?\s]+$/gu, '')).filter(Boolean);
+    let pivot = 0;
+    const clauses = parts.map((part, index) => {
+      const contrast = index && /^(?:但是|但(?!是|丁)|不过(?!敏)|可是|然而)\s*(?=\S)/u.exec(part);
+      if (contrast) pivot = index;
+      return contrast ? part.slice(contrast[0].length) : part;
+    });
+    if (pivot) clauses[0] = clauses[0].replace(/^(?:虽然|尽管)\s*(?=\S)/u, '');
+    return clauses.map((clause, index) => ({ clause, background:index < pivot }));
+  });
+}
+
 export function splitPiglizaClauses(text) {
-  return sentenceParts(normalizePiglizaText(text)).flatMap(sentence => sentence.split(/[，,；;…]+/u))
-    .map(clause => clause.replace(/^[。！？!?\s]+|[。！？!?\s]+$/gu, '').trim()).filter(Boolean);
+  return clauseGroups(text).map(item => item.clause);
 }
 
 // Resolve paired corrections before scoring, so rejected topics cannot re-enter the agenda.
@@ -56,6 +76,7 @@ function cleanTopic(value) {
 function topicAround(text, match) {
   const before = cleanTopic(text.slice(0, match.index));
   const after = cleanTopic(text.slice(match.index + match.term.length));
+  if (before === '有' && match.id === 'stress' && !after) return '';
   if (before.endsWith('的')) return `${before}${match.term}`;
   return after && !/^(?:好|大|小|多|少|重|严重)$/u.test(after) ? after : before;
 }
@@ -73,8 +94,9 @@ function frameScore(frame) {
 export function analyzePiglizaText(source, data) {
   const text = normalizePiglizaText(source);
   const resolved = resolveCorrections(text);
-  const clauses = splitPiglizaClauses(resolved), openQuestion = data.acts.find(act => act.id === 'open-question');
-  const frames = clauses.map((clause, index) => {
+  const clauses = clauseGroups(resolved), openQuestion = data.acts.find(act => act.id === 'open-question');
+  const background = [];
+  const frames = clauses.flatMap(({ clause, background:isBackground }, index) => {
     const concepts = findTerms(clause, data.concepts), acts = findTerms(clause, data.acts);
     if (openQuestion && index === clauses.length - 1 && /[？?]\s*$/u.test(text)
       && !acts.some(act => act.id === 'open-question')) acts.push({ ...openQuestion, term:'?', index:clause.length });
@@ -96,9 +118,13 @@ export function analyzePiglizaText(source, data) {
       negated, continuation, continuationTopic:continuation && !REFERENCE.test(clause) ? reflectPorcinePhrase(cleanTopic(clause.replace(CONTINUATION, ''))) : '',
       intensity:(clause.match(/非常|特别|太|超级|真的|极其|越来越/gu) || []).length,
     };
-    return { ...frame, score:frameScore(frame) };
+    if (isBackground) {
+      background.push(frame);
+      return [];
+    }
+    return [{ ...frame, score:frameScore(frame) }];
   }).sort((a, b) => b.score - a.score);
-  return { text:resolved, corrected:resolved !== text, frames, primary:frames[0] || null };
+  return { text:resolved, corrected:resolved !== text, background, frames, primary:frames[0] || null };
 }
 
 export function contextualizePiglizaAnalysis(analysis, context, data) {

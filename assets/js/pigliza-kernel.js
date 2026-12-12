@@ -45,10 +45,10 @@ export function queuePiglizaTopics(saved, analysis) {
   const board = createPiglizaBoard(saved), primary = analysis?.primary;
   const primaryItem = compactAgendaItem({ topic:primary?.topic, concept:primary?.primary?.id });
   const existing = new Set(board.agenda.map(agendaKey));
-  for (const frame of [...(analysis?.frames || [])].sort((a, b) => a.index - b.index)) {
+  for (const frame of [...(analysis?.background || []), ...(analysis?.frames || [])].sort((a, b) => a.index - b.index)) {
     if (frame === primary) continue;
     const item = compactAgendaItem({ topic:frame.topic, concept:frame.primary?.id });
-    if (!item || agendaKey(item) === agendaKey(primaryItem) || existing.has(agendaKey(item))) continue;
+    if (!item || (primaryItem && agendaKey(item) === agendaKey(primaryItem)) || existing.has(agendaKey(item))) continue;
     board.agenda.push(item);
     existing.add(agendaKey(item));
   }
