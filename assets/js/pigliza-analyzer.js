@@ -61,7 +61,7 @@ function findTerms(text, items) {
     }
     for (const pattern of item.patterns || []) {
       const match = text.match(pattern);
-      if (match) matches.push({ ...item, term:match[0], index:match.index || 0 });
+      if (match) matches.push({ ...item, term:match[0], detail:match.groups?.topic, index:match.index || 0 });
     }
   }
   return matches.sort((a, b) => b.priority - a.priority || b.term.length - a.term.length || a.index - b.index);
@@ -76,6 +76,7 @@ function cleanTopic(value) {
 function topicAround(text, match) {
   const before = cleanTopic(text.slice(0, match.index));
   const after = cleanTopic(text.slice(match.index + match.term.length));
+  if (match.kind === 'affect' && /^(?:还是|依然|仍然)(?:很|挺|好)?$/u.test(before)) return after;
   if (before === '有' && match.id === 'stress' && !after) return '';
   if (before.endsWith('的')) return `${before}${match.term}`;
   return after && !/^(?:好|大|小|多|少|重|严重)$/u.test(after) ? after : before;
@@ -91,6 +92,13 @@ function frameScore(frame) {
   return (frame.primary?.priority || 0) * 20 + (frame.act?.priority || 0) * 8 + frame.index * 3 + Math.min(frame.topic.length, 12) + frame.intensity * 2;
 }
 
+function evaluatesResult(frame) {
+  if (frame.act?.detail || frame.acts.includes('open-question')) return false;
+  if (frame.act?.appraisal) return true;
+  return frame.primary?.kind === 'affect' && !frame.negated
+    && (frame.topic === frame.primary.topic || /^(?:好|太|真|特别|非常|还是很)$/u.test(frame.topic));
+}
+
 export function analyzePiglizaText(source, data) {
   const text = normalizePiglizaText(source);
   const resolved = resolveCorrections(text);
@@ -100,6 +108,10 @@ export function analyzePiglizaText(source, data) {
     const concepts = findTerms(clause, data.concepts), acts = findTerms(clause, data.acts);
     if (openQuestion && index === clauses.length - 1 && /[？?]\s*$/u.test(text)
       && !acts.some(act => act.id === 'open-question')) acts.push({ ...openQuestion, term:'?', index:clause.length });
+    if (acts.some(act => act.id === 'open-question')) {
+      const appraisal = acts.findIndex(act => act.appraisal);
+      if (appraisal >= 0) acts.splice(appraisal, 1);
+    }
     acts.sort((a, b) => b.priority - a.priority || b.term.length - a.term.length || a.index - b.index);
     const primary = concepts[0] || null;
     const act = acts[0] || (!primary ? { id:'statement', priority:1, term:'', index:0 } : null);
@@ -114,7 +126,7 @@ export function analyzePiglizaText(source, data) {
       || (primary ? (primary.term.length >= 4 ? primary.term : primary.topic) : act ? cleanTopic(clause.slice(act.index + act.term.length)) : '');
     const continuation = CONTINUATION.test(clause);
     const frame = { text:clause, index, concepts:concepts.map(({ id, term }) => ({ id, term })), primary, act,
-      acts:acts.length ? acts.map(({ id }) => id) : act ? [act.id] : [], topic:reflectPorcinePhrase(rawTopic || primary?.term || primary?.topic || ''),
+      acts:acts.length ? acts.map(({ id }) => id) : act ? [act.id] : [], topic:reflectPorcinePhrase(act?.detail || (act?.appraisal && clause) || rawTopic || primary?.term || primary?.topic || ''),
       negated, continuation, continuationTopic:continuation && !REFERENCE.test(clause) ? reflectPorcinePhrase(cleanTopic(clause.replace(CONTINUATION, ''))) : '',
       intensity:(clause.match(/非常|特别|太|超级|真的|极其|越来越/gu) || []).length,
     };
@@ -123,7 +135,19 @@ export function analyzePiglizaText(source, data) {
       return [];
     }
     return [{ ...frame, score:frameScore(frame) }];
-  }).sort((a, b) => b.score - a.score);
+  });
+  // Pair a report with its immediate reaction. Other feelings keep their own subject.
+  const hasFeeling = frames.some(frame => frame.primary?.kind === 'affect');
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const report = frames[i], reaction = frames[i + 1];
+    if (report.act?.id !== 'report-score' || report.acts.includes('open-question')) continue;
+    if (reaction?.index === report.index + 1 && evaluatesResult(reaction)) {
+      reaction.topic = report.topic;
+    } else if (hasFeeling) background.push(report);
+    else continue;
+    frames.splice(i, 1);
+  }
+  frames.sort((a, b) => b.score - a.score);
   return { text:resolved, corrected:resolved !== text, background, frames, primary:frames[0] || null };
 }
 
@@ -131,6 +155,9 @@ export function contextualizePiglizaAnalysis(analysis, context, data) {
   if (!context) return analysis;
   const inherited = data.concepts.find(concept => concept.id === context.concept);
   const frames = analysis.frames.map(frame => {
+    if (context.act === 'report-score' && frame.index === 0 && evaluatesResult(frame)) {
+      return { ...frame, topic:context.topic };
+    }
     if (!frame.continuation && !GENERIC_TOPICS.has(frame.topic)) return frame;
     const primary = frame.primary || inherited || null;
     const topic = frame.continuationTopic || context.topic || frame.topic;

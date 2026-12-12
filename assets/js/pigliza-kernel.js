@@ -57,6 +57,8 @@ export function queuePiglizaTopics(saved, analysis) {
 }
 
 function extractOptions(text, locale) {
+  // In “但还是很难过”, 还是 means “still”, not a choice.
+  if (locale === 'zh' && /(?:^|[，,。]|但(?:是)?|不过|可是|然而)我?还是(?:很|有点|好|挺|觉得|想|没|不)/u.test(text)) return [];
   const separator = locale === 'en' ? /\s+(?:or|versus|vs\.?)\s+/iu : /\s*(?:还是|或者|或是)\s*/u;
   if (!separator.test(text)) return [];
   const prefix = locale === 'en'
@@ -76,12 +78,13 @@ export function compilePiglizaTurn(source, analysis, savedBoard, capabilities = 
   const pack = PIGLIZA_LOCALES[locale] || PIGLIZA_LOCALES.zh;
   const explicit = pack.operations?.find(operation => operation.patterns.some(pattern => pattern.test(source))) || null;
   const options = extractOptions(source, locale);
-  const pendingOperation = analysis.corrected ? null : board.pending?.operation;
+  const frame = analysis.primary;
+  const newResult = frame?.act?.appraisal || frame?.act?.id === 'report-score';
+  const pendingOperation = analysis.corrected || newResult ? null : board.pending?.operation;
   const operationId = explicit?.id || (options.length > 1 ? 'choose' : pendingOperation);
   const capability = capabilities.find(item => item.id === operationId) || null;
   const domain = findDomain(capability, source, locale);
   const operation = explicit || options.length > 1 || (pendingOperation && domain) ? operationId : null;
-  const frame = analysis.primary;
   const answerLike = Boolean(frame?.primary) || ANSWER_ACTS.has(frame?.act?.id);
   // A new explicit feeling supersedes the previous question's implicit subject.
   const changedConcept = frame?.primary?.kind === 'affect' && frame.primary.id !== board.pending?.concept;

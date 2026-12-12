@@ -1,8 +1,24 @@
 const ALL_STAGES = ['clarify','deepen','contrast','action'];
 
+const score = '(?:[0-9０-９]{1,3}(?:[.．][0-9０-９]+)?|[零〇一二三四五六七八九十百两]{1,6})分';
+const report = body => new RegExp('^(?:我|小猪|猪|今天|这次|这回|昨天|刚刚|考试|月考|数学|语文|英语|物理|化学|生物|历史|政治|地理){0,4}' + body + '(?:了|惹|啊|呀|啦|诶|哦)*$', 'u');
+
 // One entry owns both recognition and response. New one-to-one behaviours belong
 // here; shared semantic strategies remain in the compositional strategy table.
 export const PIGLIZA_BEHAVIORS = [
+  { id:'report-score', recognize:{ priority:28, patterns:[report('(?:考了|考到|拿到|拿了|得了|成绩是)(?<topic>' + score + ')')] },
+    respond:{ weight:88, lead:'neutral', templates:['{topic}呀。跟小猪原先想的比，怎么样？','看到{topic}的时候，小猪第一反应是什么？'] } },
+  { id:'above-expectation', recognize:{ priority:30, appraisal:true, patterns:[
+    report('(?:终于|总算)(?:考过|及格|通过|做完|做对|成功|学会|弄懂|搞定|完成|赢)(?:了)?(?:考试|作业|这道题)?'),
+    report('(?:终于|总算)(?:考到|考了|拿到|拿了)(?<topic>' + score + ')'),
+    report('(?:比(?:我)?(?:预期|想象中|预计的|想的)(?:还)?(?:好|高|顺利)(?:多了|不少)?|超出预期|进步了)'),
+  ] },
+    respond:{ weight:96, lead:'bright', templates:['好耶！猪莉莎把两只小蹄子都举起来给小猪鼓掌惹！','这回最想跟谁分享这个好消息呀？','嘿嘿，值得庆祝。小猪打算怎么奖励自己？'] } },
+  { id:'below-expectation', recognize:{ priority:30, appraisal:true, patterns:[
+    report('(?:只|才)(?:考了|考到|拿到|拿了|得了)(?<topic>' + score + ')'),
+    report('(?:比(?:我)?(?:预期|想象中|预计的|想的)(?:还)?(?:差|低)(?:多了|不少)?|没达到预期|没及格|考砸了?|没考好|退步了)'),
+  ] },
+    respond:{ weight:96, lead:'soft', templates:['听起来离小猪想要的结果还有点距离。原本期待的是怎样的呀？','唉，抱抱小猪。是哪一部分跟预想的差得最多？'] } },
   { id:'identity', recognize:{ priority:36, patterns:[/^(?:你是谁|你是什么|猪莉莎是谁|猪莉莎是什么|介绍一下(?:你自己)?|你是(?:ai|AI|人工智能|机器人)吗)$/u] },
     respond:{ id:'social-identity', weight:134, lead:'bright', templates:['猪莉莎，一台住在会客室里的本地规则谈话机。没有大模型，主要靠猪脑规则接话。','这里是猪莉莎：会反射语言、记住话题，也会偶尔犯笨的电子猪。','PIGLIZA / 猪莉莎。ELIZA 的猪式亲戚，但比原版更爱管日常闲聊。','猪莉莎是这台复古终端里的谈话猪，不联网，也不会假装什么都知道。'] } },
   { id:'capability', recognize:{ priority:36, patterns:[/^(?:你会什么|你能干嘛|你会干嘛|你能做什么|猪莉莎会什么|有什么功能)$/u] },
